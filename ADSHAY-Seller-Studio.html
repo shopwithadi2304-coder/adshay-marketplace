@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07152c"><title>ADSHAY Seller Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#07152c;--orange:#ff8a00;--ink:#122039;--muted:#66748a;--line:#e6eaf1;--bg:#f5f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'DM Sans',sans-serif}
+header{background:var(--navy);color:white;padding:16px max(16px,calc((100% - 1120px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font:800 21px Manrope}.brand em{color:#ffad36;font-style:normal}.wrap{max-width:1120px;margin:24px auto;padding:0 15px}
+h1{font:800 27px Manrope;margin:0 0 5px}.muted{color:var(--muted)}button{border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;background:#edf2f8;color:#102747}
+.primary{background:linear-gradient(110deg,#ff9d1b,#ff7100);color:#fff}.dark{background:#102747;color:white}.danger{background:#fff0ed;color:#b33d2e}.panel{background:white;border:1px solid var(--line);border-radius:17px;padding:17px;margin:14px 0;box-shadow:0 8px 22px #0c214008}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{background:#f7f9fc;border:1px solid var(--line);border-radius:12px;padding:14px}.stat b{display:block;font:800 24px Manrope}.stat span{font-size:12px;color:var(--muted)}
+.tabs{display:flex;gap:8px;overflow:auto;margin:15px 0}.tabs button{white-space:nowrap}.tabs button.active{background:var(--navy);color:white}
+label{font-size:13px;font-weight:800;display:block;margin:9px 0 5px}.field{width:100%;padding:12px;border:1px solid #dce3ed;border-radius:10px;font:inherit;background:white}
+textarea.field{min-height:88px;resize:vertical}.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:650px;font-size:13px}td,th{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line);vertical-align:top}th{background:#f8fafc;color:var(--muted)}
+.status{min-height:20px;color:#176b52;font-size:13px;margin-top:9px}.hidden{display:none!important}.actions{display:flex;gap:5px;flex-wrap:wrap}.badge{font-size:11px;padding:4px 7px;border-radius:99px;background:#fff4df;color:#975300}
+.login{max-width:440px;margin:8vh auto}.notice{background:#fff8e9;border:1px solid #ffe3b0;padding:12px;border-radius:11px;font-size:13px}
+@media(max-width:650px){.grid{grid-template-columns:repeat(3,1fr)}.row{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}h1{font-size:23px}.wrap{margin:17px auto}}
+</style></head><body>
+<header><div class="brand">🛍️ <em>ADSHAY</em> Seller Studio</div><div><button id="marketBtn">Marketplace</button> <button id="logoutBtn" class="hidden">Sign out</button></div></header>
+<main class="wrap">
+<section id="login" class="panel login"><h1>Seller sign in</h1><p class="muted">Sign in with the account registered to your business.</p>
+<label>Email</label><input id="email" class="field" type="email" autocomplete="username" value="shopwithadi2304@gmail.com">
+<label>Password</label><input id="password" class="field" type="password" autocomplete="current-password">
+<button id="loginBtn" class="primary">Sign in</button><div id="loginMsg" class="status"></div></section>
+<section id="app" class="hidden">
+<h1 id="welcome">Your business</h1><p class="muted">Manage listings and customer enquiries. Basic listings are free during the launch period.</p>
+<div id="businessNotice" class="notice"></div>
+<div class="grid" id="stats"><div class="stat"><b>—</b><span>Listings</span></div><div class="stat"><b>—</b><span>Pending review</span></div><div class="stat"><b>—</b><span>New enquiries</span></div></div>
+<div class="panel"><div class="tabs"><button class="active" data-tab="listings">My listings</button><button data-tab="add">Add listing</button><button data-tab="inquiries">Customer enquiries</button><button data-tab="business">Business profile</button></div>
+<div id="content">Loading…</div><div id="msg" class="status"></div></div>
+</section></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(()=>{
+const URL='https://oskxboctmihaomyesrbg.supabase.co',KEY='sb_publishable_t5gdH3DLOvEuagMHWaJLfQ_kjGfkiXL';
+const db=window.supabase.createClient(URL,KEY),$=id=>document.getElementById(id);
+let seller=null,tab='listings',categories=[],editing=null;
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const say=s=>$('msg').textContent=s;
+async function current(){const {data:{user}}=await db.auth.getUser();return user}
+async function init(){
+ const u=await current();if(!u){$('login').classList.remove('hidden');$('app').classList.add('hidden');return}
+ const {data,error}=await db.from('seller_profiles').select('*').eq('user_id',u.id).maybeSingle();
+ if(error||!data){$('loginMsg').textContent=error?.message||'No seller profile found for this account. Register your business from the marketplace first.';await db.auth.signOut();return}
+ seller=data;$('login').classList.add('hidden');$('app').classList.remove('hidden');$('logoutBtn').classList.remove('hidden');
+ $('welcome').textContent=data.business_name+' — Seller Studio';
+ $('businessNotice').innerHTML='Seller status: <b>'+esc(data.verification_status)+'</b>. '+(data.verification_status==='approved'?'Your approved listings can appear on ADSHAY.':'Your business is awaiting approval. Listings remain subject to review.');
+ const c=await db.from('categories').select('id,name').eq('is_active',true).order('name');categories=c.data||[];
+ await loadStats();await render();
+}
+async function loadStats(){
+ const [a,b,q]=await Promise.all([
+ db.from('listings').select('id',{count:'exact',head:true}).eq('seller_id',seller.id),
+ db.from('listings').select('id',{count:'exact',head:true}).eq('seller_id',seller.id).eq('status','pending'),
+ db.from('inquiries').select('id',{count:'exact',head:true}).eq('status','new').in('listing_id',(await db.from('listings').select('id').eq('seller_id',seller.id)).data?.map(x=>x.id)||['00000000-0000-0000-0000-000000000000'])
+ ]);
+ $('stats').innerHTML=[['Listings',a.count||0],['Pending review',b.count||0],['New enquiries',q.count||0]].map(([n,v])=>`<div class="stat"><b>${v}</b><span>${n}</span></div>`).join('');
+}
+function switchTab(t){tab=t;document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===t));say('');render()}
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
+async function render(){if(!seller)return;const box=$('content');box.innerHTML='Loading…';
+ if(tab==='listings')return listings(box);
+ if(tab==='add')return addForm(box);
+ if(tab==='inquiries')return inquiries(box);
+ if(tab==='business')return businessForm(box);
+}
+async function listings(box){
+ const {data,error}=await db.from('listings').select('id,title,listing_type,price,status,city,image_url,created_at').eq('seller_id',seller.id).order('created_at',{ascending:false});
+ if(error){box.textContent=error.message;return}
+ if(!data.length){box.innerHTML='<p class="muted">No listings yet. Add your first free listing.</p><button class="primary" id="firstAdd">Add your first listing</button>';box.querySelector('#firstAdd').onclick=()=>switchTab('add');return}
+ box.innerHTML='<div class="tablewrap"><table><thead><tr><th>Listing</th><th>Type</th><th>Price</th><th>Status</th><th>Actions</th></tr></thead><tbody>'+data.map(x=>`<tr><td>${x.image_url?`<img src="${esc(x.image_url)}" style="width:48px;height:48px;object-fit:cover;border-radius:8px;display:block;margin-bottom:5px">`:''}<b>${esc(x.title)}</b></td><td>${esc(x.listing_type)}</td><td>${x.price==null?'—':'₹'+Number(x.price).toLocaleString('en-IN')}</td><td><span class="badge">${esc(x.status)}</span></td><td><div class="actions"><button data-edit="${x.id}">Edit</button><button class="danger" data-delete="${x.id}">Delete</button></div></td></tr>`).join('')+'</tbody></table></div>';
+ box.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{editing=data.find(x=>x.id===b.dataset.edit);switchTab('add')});
+ box.querySelectorAll('[data-delete]').forEach(b=>b.onclick=async()=>{if(!confirm('Delete this listing?'))return;const {error}=await db.from('listings').delete().eq('id',b.dataset.delete).eq('seller_id',seller.id);say(error?'Delete failed: '+error.message:'Listing deleted.');await loadStats();await listings(box)});
+}
+function addForm(box){
+ const x=editing||{};box.innerHTML=`<h2>${editing?'Edit listing':'Add a free listing'}</h2><p class="muted">No listing fee during ADSHAY's initial launch.</p>
+ <label>Listing title</label><input id="title" class="field" maxlength="120" value="${esc(x.title||'')}" placeholder="e.g. Men's cotton shirt">
+ <div class="row"><div><label>Category</label><select id="category" class="field">${categories.map(c=>`<option value="${c.id}" ${x.category_id===c.id?'selected':''}>${esc(c.name)}</option>`).join('')}</select></div><div><label>Type</label><select id="type" class="field"><option value="product" ${x.listing_type!=='service'?'selected':''}>Product</option><option value="service" ${x.listing_type==='service'?'selected':''}>Service</option></select></div></div>
+ <div class="row"><div><label>Price (₹, optional)</label><input id="price" class="field" type="number" min="0" step="0.01" value="${x.price??''}"></div><div><label>City</label><input id="city" class="field" value="${esc(x.city||seller.city||'Kolkata')}"></div></div>
+ <label>Description</label><textarea id="description" class="field" maxlength="2000">${esc(x.description||'')}</textarea>
+ <label>Product/service photo (JPG, PNG or WebP; max 5 MB)</label><input id="photo" class="field" type="file" accept="image/jpeg,image/png,image/webp">
+ ${x.image_url?`<p><img src="${esc(x.image_url)}" style="width:100px;border-radius:10px"> Current photo</p>`:''}
+ <button class="primary" id="saveListing">${editing?'Save changes':'Submit for review'}</button> <button id="cancelEdit">Cancel</button>`;
+ $('cancelEdit').onclick=()=>{editing=null;switchTab('listings')};
+ $('saveListing').onclick=saveListing;
+}
+async function saveListing(){
+ const title=$('title').value.trim(),price=$('price').value.trim(),file=$('photo').files[0];if(!title){say('Please enter a listing title.');return}
+ if(price!==''&&(!Number.isFinite(Number(price))||Number(price)<0)){say('Enter a valid non-negative price.');return}
+ let imageUrl=editing?.image_url||null;
+ if(file){if(file.size>5242880){say('Photo must be 5 MB or smaller.');return}
+  const ext=file.name.split('.').pop().toLowerCase(),path=currentUserId+'/'+crypto.randomUUID()+'.'+ext;
+  const {error:upErr}=await db.storage.from('adshay-listing-images').upload(path,file,{upsert:false,contentType:file.type});
+  if(upErr){say('Photo upload failed: '+upErr.message);return}
+  imageUrl=db.storage.from('adshay-listing-images').getPublicUrl(path).data.publicUrl;
+ }
+ const payload={title,category_id:$('category').value||null,listing_type:$('type').value,price:price===''?null:Number(price),city:$('city').value.trim()||seller.city,description:$('description').value.trim(),image_url:imageUrl};
+ let result;
+ if(editing)result=await db.from('listings').update({...payload,status:'pending'}).eq('id',editing.id).eq('seller_id',seller.id);
+ else result=await db.from('listings').insert({...payload,seller_id:seller.id});
+ if(result.error){say('Could not save listing: '+result.error.message);return}
+ say(editing?'Changes saved and sent for review.':'Listing submitted for admin review.');editing=null;await loadStats();switchTab('listings');
+}
+let currentUserId='';
+async function inquiries(box){
+ const {data:ls}=await db.from('listings').select('id,title').eq('seller_id',seller.id);const ids=(ls||[]).map(x=>x.id);
+ if(!ids.length){box.innerHTML='<p class="muted">No customer enquiries yet.</p>';return}
+ const {data,error}=await db.from('inquiries').select('id,listing_id,message,contact_phone,status,created_at').in('listing_id',ids).order('created_at',{ascending:false});
+ if(error){box.textContent=error.message;return}
+ if(!data.length){box.innerHTML='<p class="muted">No customer enquiries yet.</p>';return}
+ const names=Object.fromEntries(ls.map(x=>[x.id,x.title]));
+ box.innerHTML='<div class="tablewrap"><table><thead><tr><th>Listing</th><th>Message</th><th>Contact</th><th>Status</th><th>Action</th></tr></thead><tbody>'+data.map(x=>`<tr><td>${esc(names[x.listing_id])}</td><td>${esc(x.message)}</td><td>${esc(x.contact_phone||'—')}</td><td>${esc(x.status)}</td><td><select class="field" data-inquiry="${x.id}"><option value="new" ${x.status==='new'?'selected':''}>New</option><option value="contacted" ${x.status==='contacted'?'selected':''}>Contacted</option><option value="closed" ${x.status==='closed'?'selected':''}>Closed</option></select></td></tr>`).join('')+'</tbody></table></div>';
+ box.querySelectorAll('[data-inquiry]').forEach(s=>s.onchange=async()=>{const {error}=await db.from('inquiries').update({status:s.value}).eq('id',s.dataset.inquiry);say(error?error.message:'Enquiry updated.');await loadStats()});
+}
+function businessForm(box){box.innerHTML=`<h2>Business profile</h2><label>Business name</label><input id="bizName" class="field" value="${esc(seller.business_name)}"><label>Description</label><textarea id="bizDesc" class="field">${esc(seller.business_description||'')}</textarea><div class="row"><div><label>Phone</label><input id="bizPhone" class="field" value="${esc(seller.contact_phone||'')}"></div><div><label>WhatsApp number</label><input id="bizWa" class="field" value="${esc(seller.whatsapp_number||'')}"></div></div><label>Address</label><input id="bizAddress" class="field" value="${esc(seller.address||'')}"><div class="row"><div><label>City</label><input id="bizCity" class="field" value="${esc(seller.city||'Kolkata')}"></div><div><label>State</label><input id="bizState" class="field" value="${esc(seller.state||'West Bengal')}"></div></div><button class="primary" id="saveBusiness">Save business profile</button>`;$('saveBusiness').onclick=async()=>{const patch={business_name:$('bizName').value.trim(),business_description:$('bizDesc').value.trim(),contact_phone:$('bizPhone').value.trim(),whatsapp_number:$('bizWa').value.trim(),address:$('bizAddress').value.trim(),city:$('bizCity').value.trim(),state:$('bizState').value.trim()};const {data,error}=await db.from('seller_profiles').update(patch).eq('id',seller.id).select().single();if(error){say(error.message);return}seller=data;$('welcome').textContent=seller.business_name+' — Seller Studio';say('Business profile saved.')}}
+$('loginBtn').onclick=async()=>{const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});if(error){$('loginMsg').textContent=error.message;return}const u=await current();currentUserId=u.id;await init()};
+$('logoutBtn').onclick=async()=>{await db.auth.signOut();seller=null;$('app').classList.add('hidden');$('login').classList.remove('hidden');$('logoutBtn').classList.add('hidden')};
+$('marketBtn').onclick=()=>location.href='./';
+db.auth.getSession().then(async({data})=>{if(data.session){const u=await current();currentUserId=u.id}await init()});
+db.auth.onAuthStateChange(()=>setTimeout(init,0));
+})();
+</script></body></html>
