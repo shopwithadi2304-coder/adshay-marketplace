@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#07152c">
+<title>ADSHAY Owner Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@700;800&display=swap" rel="stylesheet">
+<style>
+:root{--navy:#07152c;--orange:#ff8a00;--ink:#122039;--muted:#66748a;--line:#e6eaf1;--bg:#f5f7fb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:'DM Sans',sans-serif}
+header{background:var(--navy);color:white;padding:18px max(18px,calc((100% - 1100px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}
+.brand{font:800 22px Manrope;letter-spacing:-1px}.brand span{color:#ffad36}.wrap{max-width:1100px;margin:26px auto;padding:0 16px}
+h1{font:800 28px Manrope;margin:0 0 6px}.sub{color:var(--muted);margin:0 0 22px}
+button{border:0;border-radius:10px;padding:10px 14px;font-weight:800;cursor:pointer;background:#edf2f8;color:#102747}
+.primary{background:linear-gradient(110deg,#ff9d1b,#ff7100);color:white}.dark{background:#102747;color:white}.danger{background:#fff0ed;color:#b33d2e}.success{background:#e4f7ed;color:#126b43}
+.panel{background:white;border:1px solid var(--line);border-radius:18px;padding:18px;margin:14px 0;box-shadow:0 8px 24px #0c214008}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.stat{background:#f7f9fc;border:1px solid var(--line);border-radius:13px;padding:15px}.stat b{display:block;font:800 26px Manrope}.stat span{color:var(--muted);font-size:12px}
+.tabs{display:flex;gap:8px;overflow:auto;margin:16px 0}.tabs button{white-space:nowrap}.tabs button.active{background:var(--navy);color:white}
+.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:680px;font-size:13px}th,td{text-align:left;padding:12px 9px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);background:#f8fafc}
+.status{color:#176b52;font-size:13px;min-height:20px;margin-top:10px}.muted{color:var(--muted)}.login{max-width:440px;margin:8vh auto}.field{width:100%;padding:13px;border:1px solid #dce3ed;border-radius:10px;margin:6px 0 14px;font:inherit}
+.hidden{display:none!important}.actions{display:flex;gap:6px;flex-wrap:wrap}.top-actions{display:flex;gap:8px;align-items:center}
+@media(max-width:650px){.grid{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start;flex-direction:column}.wrap{margin:18px auto}h1{font-size:24px}}
+</style>
+</head>
+<body>
+<header><div class="brand">🛍️ <span>ADSHAY</span> Owner Dashboard</div><div class="top-actions"><button id="homeBtn">Marketplace</button><button id="signOutBtn" class="hidden">Sign out</button></div></header>
+<main class="wrap">
+<section id="loginPanel" class="panel login">
+<h1>Owner sign in</h1><p class="sub">Sign in with the authorized ADSHAY owner account.</p>
+<label>Email</label><input id="email" class="field" type="email" autocomplete="username" value="shopwithadi2304@gmail.com">
+<label>Password</label><input id="password" class="field" type="password" autocomplete="current-password" placeholder="Your password">
+<button id="loginBtn" class="primary">Sign in securely</button><div id="loginStatus" class="status"></div>
+</section>
+<section id="dashboard" class="hidden">
+<h1>Marketplace overview</h1><p class="sub">Manage sellers, listings, customers and customer enquiries.</p>
+<div id="stats" class="grid">
+<div class="stat"><b>—</b><span>Customers</span></div><div class="stat"><b>—</b><span>Pending sellers</span></div><div class="stat"><b>—</b><span>Pending listings</span></div><div class="stat"><b>—</b><span>Enquiries</span></div>
+</div>
+<div class="panel">
+<div class="tabs">
+<button data-tab="sellers" class="active">Seller approvals</button><button data-tab="listings">Listing approvals</button><button data-tab="customers">Customers</button><button data-tab="inquiries">Enquiries</button>
+</div>
+<div id="records" class="tablewrap">Loading…</div><div id="actionStatus" class="status"></div>
+<div style="margin-top:14px"><button id="refreshBtn">Refresh data</button></div>
+</div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(()=>{
+const URL='https://oskxboctmihaomyesrbg.supabase.co';
+const KEY='sb_publishable_t5gdH3DLOvEuagMHWaJLfQ_kjGfkiXL';
+const db=window.supabase.createClient(URL,KEY),$=id=>document.getElementById(id);
+let tab='sellers';
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const msg=(id,s)=>$(id).textContent=s;
+async function user(){const {data:{user}}=await db.auth.getUser();return user}
+async function admin(){
+ const u=await user();if(!u)return false;
+ const {data,error}=await db.from('profiles').select('account_role').eq('id',u.id).maybeSingle();
+ return !error&&data?.account_role==='admin';
+}
+function showDashboard(){ $('loginPanel').classList.add('hidden');$('dashboard').classList.remove('hidden');$('signOutBtn').classList.remove('hidden');loadAll(); }
+async function check(){if(await admin())showDashboard();else{$('dashboard').classList.add('hidden');$('loginPanel').classList.remove('hidden');$('signOutBtn').classList.add('hidden')}}
+$('loginBtn').onclick=async()=>{
+ const {error}=await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});
+ if(error){msg('loginStatus',error.message);return}
+ if(!(await admin())){await db.auth.signOut();msg('loginStatus','Access denied. This account is not an authorized ADSHAY administrator.');return}
+ msg('loginStatus','Signed in.');showDashboard();
+};
+$('signOutBtn').onclick=async()=>{await db.auth.signOut();check()};
+$('homeBtn').onclick=()=>location.href='./';
+$('refreshBtn').onclick=loadAll;
+document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));loadTab()});
+async function count(table,field,value){let q=db.from(table).select('*',{count:'exact',head:true});if(field)q=q.eq(field,value);const {count,error}=await q;return error?0:count||0}
+async function loadAll(){
+ if(!(await admin())){await db.auth.signOut();check();return}
+ const [c,s,l,i]=await Promise.all([count('profiles'),count('seller_profiles','verification_status','pending'),count('listings','status','pending'),count('inquiries')]);
+ $('stats').innerHTML=[['Customers',c],['Pending sellers',s],['Pending listings',l],['Enquiries',i]].map(([n,v])=>`<div class="stat"><b>${v}</b><span>${n}</span></div>`).join('');
+ await loadTab();
+}
+function table(headers,rows){if(!rows.length)return '<p class="muted">No records found.</p>';return `<table><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x}</td>`).join('')}</tr>`).join('')}</tbody></table>`}
+async function loadTab(){
+ if(!(await admin()))return;
+ const box=$('records');box.textContent='Loading…';let data,error;
+ if(tab==='sellers'){
+  ({data,error}=await db.from('seller_profiles').select('id,business_name,business_description,contact_phone,city,verification_status,created_at').order('created_at',{ascending:false}).limit(100));
+  if(!error)box.innerHTML=table(['Business','Description','City','Phone','Status','Actions'],data.map(x=>[esc(x.business_name),esc(x.business_description||'—'),esc(x.city),esc(x.contact_phone||'—'),esc(x.verification_status),x.verification_status==='pending'?`<div class="actions"><button class="success" data-seller="${x.id}" data-value="approved">Approve</button><button class="danger" data-seller="${x.id}" data-value="rejected">Reject</button></div>`:'—']));
+ }else if(tab==='listings'){
+  ({data,error}=await db.from('listings').select('id,title,listing_type,price,city,status,created_at').order('created_at',{ascending:false}).limit(100));
+  if(!error)box.innerHTML=table(['Listing','Type','Price','City','Status','Actions'],data.map(x=>[esc(x.title),esc(x.listing_type),x.price==null?'—':'₹'+Number(x.price).toLocaleString('en-IN'),esc(x.city),esc(x.status),x.status==='pending'?`<div class="actions"><button class="success" data-listing="${x.id}" data-value="active">Approve</button><button class="danger" data-listing="${x.id}" data-value="rejected">Reject</button></div>`:'—']));
+ }else if(tab==='customers'){
+  ({data,error}=await db.from('profiles').select('id,full_name,phone,account_role,created_at').order('created_at',{ascending:false}).limit(100));
+  if(!error)box.innerHTML=table(['Name','Phone','Role','Joined'],data.map(x=>[esc(x.full_name||'—'),esc(x.phone||'—'),esc(x.account_role),x.created_at?new Date(x.created_at).toLocaleDateString():'—']));
+ }else{
+  ({data,error}=await db.from('inquiries').select('id,listing_id,customer_id,message,status,created_at').order('created_at',{ascending:false}).limit(100));
+  if(!error)box.innerHTML=table(['Message','Customer','Listing','Status','Date'],data.map(x=>[esc(x.message),esc(x.customer_id.slice(0,8)),esc(x.listing_id.slice(0,8)),esc(x.status),x.created_at?new Date(x.created_at).toLocaleDateString():'—']));
+ }
+ if(error){box.textContent='Could not load records: '+error.message;return}
+ box.querySelectorAll('[data-seller]').forEach(b=>b.onclick=()=>moderate('seller_profiles','verification_status',b.dataset.seller,b.dataset.value));
+ box.querySelectorAll('[data-listing]').forEach(b=>b.onclick=()=>moderate('listings','status',b.dataset.listing,b.dataset.value));
+}
+async function moderate(table,column,id,value){
+ if(!(await admin())){msg('actionStatus','Access denied.');return}
+ const {error}=await db.from(table).update({[column]:value}).eq('id',id);
+ if(error){msg('actionStatus','Update failed: '+error.message);return}
+ msg('actionStatus','Updated successfully: '+value);await loadAll();
+}
+db.auth.onAuthStateChange(()=>setTimeout(check,0));check();
+})();
+</script>
+</body></html>
